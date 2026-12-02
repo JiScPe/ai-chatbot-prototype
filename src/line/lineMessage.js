@@ -1,4 +1,3 @@
-// src/line/lineMessages.js
 // Converts the channel-agnostic response envelope into LINE message objects.
 
 const LIMITS = Object.freeze({
@@ -18,7 +17,7 @@ export const truncate = (value, max) => {
 };
 
 /** options: [{ label, text }] -> LINE quickReply object (or undefined). */
-export function quickReply(options = []) {
+export function quickReply(options = [], prefix = '') {
   const items = options
     .filter((o) => o && o.text)
     .slice(0, LIMITS.qrItems)
@@ -27,15 +26,15 @@ export function quickReply(options = []) {
       action: {
         type: 'message',
         label: truncate(label || text, LIMITS.qrLabel),
-        text: truncate(text, LIMITS.qrText),
+        text: truncate(prefix + text, LIMITS.qrText),
       },
     }));
   return items.length > 0 ? { items } : undefined;
 }
 
-export function textMessage(text, options = []) {
+export function textMessage(text, options = [], prefix = '') {
   const message = { type: 'text', text: truncate(text || '-', LIMITS.text) };
-  const qr = quickReply(options);
+  const qr = quickReply(options, prefix);
   if (qr) message.quickReply = qr;
   return message;
 }
@@ -68,14 +67,14 @@ export function resultTableFlex({ columns, rows, rowCount, truncated }, altText)
 
   const notes = [
     shown.length < rowCount || truncated
-      ? `Showing ${shown.length} of ${rowCount}${truncated ? '+' : ''} rows`
-      : `${rowCount} row(s)`,
-    columns.length > cols.length ? `${columns.length - cols.length} column(s) hidden` : null,
+      ? `แสดง ${shown.length} จาก ${rowCount}${truncated ? '+' : ''} แถว`
+      : `${rowCount} แถว`,
+    columns.length > cols.length ? `ซ่อนอีก ${columns.length - cols.length} คอลัมน์` : null,
   ].filter(Boolean);
 
   return {
     type: 'flex',
-    altText: truncate(altText || 'Query results', LIMITS.altText),
+    altText: truncate(altText || 'ผลการค้นหา', LIMITS.altText),
     contents: {
       type: 'bubble',
       size: 'giga',
@@ -101,15 +100,15 @@ export function resultTableFlex({ columns, rows, rowCount, truncated }, altText)
 /** Empty-result near-match hints -> follow-up questions. */
 const hintToOption = (hint) =>
   hint.kind === 'location'
-    ? { label: hint.value, text: `What is stored in location ${hint.value}?` }
-    : { label: hint.value, text: `How many units of ${hint.value} are left?` };
+    ? { label: hint.value, text: `ตำแหน่ง ${hint.value} เก็บสินค้าอะไรบ้าง` }
+    : { label: hint.value, text: `${hint.value} เหลือเท่าไหร่` };
 
 /** Envelope from chatService.answerQuestion() -> array of up to 5 LINE messages. */
-export function toLineMessages(envelope, { showSql = false } = {}) {
+export function toLineMessages(envelope, { showSql = false, prefix = '' } = {}) {
   // Clarification / out-of-scope: text, with options as quick-reply buttons
   if (envelope.type !== 'answer') {
     const options = (envelope.options ?? []).map((o) => ({ label: o, text: o }));
-    return [textMessage(envelope.answer, options)];
+    return [textMessage(envelope.answer, options, prefix)];
   }
 
   const messages = [textMessage(envelope.answer)];
@@ -120,7 +119,7 @@ export function toLineMessages(envelope, { showSql = false } = {}) {
   if (showSql && envelope.sql) messages.push(textMessage(`SQL\n${envelope.sql}`));
 
   // Quick replies attach to the LAST message in the batch.
-  const qr = quickReply((data?.hints ?? []).map(hintToOption));
+  const qr = quickReply((data?.hints ?? []).map(hintToOption), prefix);
   if (qr) messages[messages.length - 1].quickReply = qr;
 
   return messages;

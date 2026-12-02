@@ -6,6 +6,7 @@ const form = document.querySelector('#chat-form');
 const input = form.elements.question;
 const submit = form.querySelector('[type="submit"]');
 const log = document.querySelector('#conversation');
+class ChatRequestError extends Error {}
 
 function setChatOpen(open) {
   panel.hidden = !open;
@@ -20,6 +21,10 @@ function setChatOpen(open) {
 
 toggle.addEventListener('click', () => setChatOpen(panel.hidden));
 closeButton.addEventListener('click', () => setChatOpen(false));
+input.addEventListener('invalid', () => {
+  input.setCustomValidity(input.validity.valueMissing ? 'กรุณาพิมพ์คำถาม' : 'กรุณาพิมพ์คำถามอย่างน้อย 2 ตัวอักษร');
+});
+input.addEventListener('input', () => input.setCustomValidity(''));
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && !panel.hidden) {
     event.preventDefault();
@@ -34,7 +39,7 @@ async function ask(question) {
     body: JSON.stringify({ question, history: turns.slice(-6) }),
   });
   const body = await res.json();
-  if (!res.ok) throw new Error(body.error?.message ?? 'Request failed. Please try again.');
+  if (!res.ok) throw new ChatRequestError(body.error?.message ?? 'ส่งคำถามไม่สำเร็จ กรุณาลองอีกครั้ง');
 
   turns.push({ role: 'user', content: question }, { role: 'assistant', content: body.answer });
   return body;
@@ -49,7 +54,7 @@ function element(tag, text) {
 function message(role, text) {
   const entry = document.createElement('article');
   entry.className = 'message message-' + role;
-  entry.setAttribute('aria-label', role === 'user' ? 'You' : 'Warehouse assistant');
+  entry.setAttribute('aria-label', role === 'user' ? 'คุณ' : 'ผู้ช่วยคลังสินค้า');
   entry.append(element('p', text));
   return entry;
 }
@@ -68,7 +73,7 @@ function renderResult(entry, result) {
     }
     wrapper.append(table);
     entry.append(wrapper);
-    if (result.data.truncated) entry.append(element('p', 'Showing the first ' + result.data.rowCount + ' rows.'));
+    if (result.data.truncated) entry.append(element('p', `แสดง ${result.data.rowCount} แถวแรก`));
   }
   if (result.options?.length) {
     const options = document.createElement('div');
@@ -79,6 +84,7 @@ function renderResult(entry, result) {
       choice.addEventListener('click', () => {
         if (submit.disabled) return;
         input.value = option;
+        input.setCustomValidity('');
         form.requestSubmit();
       });
       options.append(choice);
@@ -91,10 +97,14 @@ form.addEventListener('submit', async (event) => {
   event.preventDefault();
   if (submit.disabled) return;
   const question = input.value.trim();
-  if (!question) return;
+  if (question.length < 2) {
+    input.setCustomValidity('กรุณาพิมพ์คำถามอย่างน้อย 2 ตัวอักษร');
+    input.reportValidity();
+    return;
+  }
   submit.disabled = true;
   input.value = '';
-  const pending = message('assistant', 'Looking up your question…');
+  const pending = message('assistant', 'กำลังค้นข้อมูล…');
   pending.classList.add('chat-loading');
   log.append(message('user', question), pending);
   log.scrollTop = log.scrollHeight;
@@ -105,7 +115,7 @@ form.addEventListener('submit', async (event) => {
     renderResult(answer, result);
     pending.replaceWith(answer);
   } catch (error) {
-    const reply = message('assistant', error.message);
+    const reply = message('assistant', error instanceof ChatRequestError ? error.message : 'ติดต่อผู้ช่วยคลังสินค้าไม่ได้ กรุณาลองอีกครั้ง');
     reply.classList.add('chat-error');
     pending.replaceWith(reply);
     if (!input.value) input.value = question;

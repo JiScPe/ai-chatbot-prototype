@@ -30,10 +30,10 @@ export function sanitizeInput({ question, history } = {}) {
 
   const q = typeof question === 'string' ? stripControlChars(question) : '';
   if (q.length < 2) {
-    throw new InputError('INVALID_QUESTION', 'Please type a question about stock, locations or reorder status.');
+    throw new InputError('INVALID_QUESTION', 'กรุณาพิมพ์คำถามเกี่ยวกับสินค้าคงคลังอย่างน้อย 2 ตัวอักษร');
   }
   if (q.length > maxQuestionChars) {
-    throw new InputError('QUESTION_TOO_LONG', `Please keep your question under ${maxQuestionChars} characters.`);
+    throw new InputError('QUESTION_TOO_LONG', `กรุณาพิมพ์คำถามไม่เกิน ${maxQuestionChars} ตัวอักษร`);
   }
 
   const turns = (Array.isArray(history) ? history : [])
@@ -45,9 +45,13 @@ export function sanitizeInput({ question, history } = {}) {
 }
 
 /** Deterministic answer used when the synthesis LLM is unavailable. */
-function fallbackAnswer({ rowCount, truncated }) {
-  if (rowCount === 0) return 'No matching records were found for that question.';
-  return `I found ${rowCount}${truncated ? '+' : ''} matching record(s). See the table for details.`;
+function fallbackAnswer({ rowCount, truncated, rows, columns }) {
+  if (rowCount === 0) return 'ไม่พบข้อมูลที่ตรงกับคำถาม';
+  if (rowCount === 1) {
+    const values = columns.map((column) => `${column}: ${rows[0][column] ?? '—'}`);
+    return `พบข้อมูล 1 รายการ\n${values.join('\n')}`;
+  }
+  return truncated ? `แสดงผล ${rowCount} รายการแรก` : `พบข้อมูล ${rowCount} รายการ`;
 }
 
 /**
@@ -61,7 +65,6 @@ export async function answerQuestion({ question, history = [], requestId = rando
 
   const meta = () => ({
     model: config.llm.model,
-    channel,
     repairAttempts,
     latencyMs: Math.round(performance.now() - startedAt),
   });
@@ -132,17 +135,17 @@ export function toClientError(err) {
 
   if (isSqlError && !err.retriable) {
     audit('sql_blocked', { requestId, code: err.code, reason: err.message, sql: err.sql });
-    return out(422, 'blocked', err.code, 'Only read-only inventory lookups are allowed. Please rephrase your question.');
+    return out(422, 'blocked', err.code, 'ผู้ช่วยนี้อ่านข้อมูลคลังสินค้าได้อย่างเดียว กรุณาถามเกี่ยวกับยอดคงเหลือหรือตำแหน่งจัดเก็บ');
   }
   if (isSqlError) {
     audit('sql_unresolvable', { requestId, code: err.code, reason: err.message, sql: err.sql });
-    return out(422, 'error', 'SQL_UNRESOLVABLE', "I couldn't turn that into a valid lookup. Try naming a SKU, product, zone or category.");
+    return out(422, 'error', 'SQL_UNRESOLVABLE', 'ค้นหาข้อมูลตามคำถามนี้ไม่ได้ ลองระบุรหัส SKU ชื่อสินค้า โซน หรือหมวดสินค้า');
   }
   if (err instanceof LlmError) {
     audit('llm_error', { requestId, reason: err.message });
-    return out(502, 'error', 'LLM_UNAVAILABLE', 'The language model is unavailable. Please try again shortly.');
+    return out(502, 'error', 'LLM_UNAVAILABLE', 'ขณะนี้โมเดลภาษายังไม่พร้อมใช้งาน กรุณาลองอีกครั้งในสักครู่');
   }
 
   console.error(JSON.stringify({ ts: new Date().toISOString(), event: 'unhandled_error', requestId, stack: err?.stack }));
-  return out(500, 'error', 'INTERNAL', 'Unexpected server error.');
+  return out(500, 'error', 'INTERNAL', 'เซิร์ฟเวอร์เกิดข้อผิดพลาด กรุณาลองอีกครั้ง');
 }

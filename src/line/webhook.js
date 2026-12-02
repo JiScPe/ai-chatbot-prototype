@@ -5,8 +5,8 @@ import { config } from '../config.js';
 import { answerQuestion, sanitizeInput, toClientError, audit } from '../chatService.js';
 import { verifySignature } from './signature.js';
 import { replyMessage, pushMessage, showLoadingAnimation, LineApiError } from './lineClient.js';
-import { textMessage, toLineMessages } from './lineMessages.js';
-import { TtlMap, FixedWindowLimiter } from './memoryStore.js';
+import { textMessage, toLineMessages } from './lineMessage.js';
+import { TtlMap, FixedWindowLimiter } from './memoryStorage.js';
 
 const sessions = new TtlMap({ ttlMs: config.line.sessionTtlMs });      // chatId -> history[]
 const seenEvents = new TtlMap({ ttlMs: 10 * 60_000 });                 // webhookEventId dedup
@@ -14,17 +14,17 @@ const limiter = new FixedWindowLimiter({ limit: config.line.rateLimitPerMinute, 
 const queues = new Map();                                              // chatId -> promise tail
 
 const EXAMPLES = [
-  { label: 'Stock of SKU-1002', text: 'How many units of SKU-1002 are left?' },
-  { label: 'Zone B low stock', text: 'Which products in Zone B are below reorder threshold?' },
-  { label: 'Where is SKU-1007', text: 'Where is SKU-1007 stored?' },
-  { label: 'Out-of-stock items', text: 'Which products have zero stock?' },
+  { label: 'ยอด SKU-1002', text: 'SKU-1002 เหลือเท่าไหร่' },
+  { label: 'สต็อกต่ำในโซน B', text: 'สินค้าใดในโซน B มีสต็อกต่ำกว่าจุดสั่งซื้อ' },
+  { label: 'ตำแหน่ง SKU-1007', text: 'SKU-1007 เก็บอยู่ที่ไหน' },
+  { label: 'สินค้าหมด', text: 'สินค้าใดบ้างที่มียอดคงเหลือเป็นศูนย์' },
 ];
 
-const welcomeMessage = () =>
+const welcomeMessage = (prefix = '') =>
   textMessage(
-    "Hi! I'm the WMS assistant. Ask about stock levels, bin locations and reorder status in plain language.\n\n" +
-      'Commands: help, reset\nIn group chats, @mention me or start with /wms',
-    EXAMPLES,
+    'สวัสดี สอบถามยอดคงเหลือ ตำแหน่งจัดเก็บ และสินค้าที่ควรสั่งเพิ่มได้ที่นี่\n\n' +
+      'พิมพ์ “ช่วยเหลือ” หรือ help เพื่อดูตัวอย่าง และ “ล้างประวัติ” หรือ reset เพื่อเริ่มบทสนทนาใหม่\nในกลุ่มให้ @เรียกผู้ช่วย หรือขึ้นต้นข้อความด้วย /wms',
+    EXAMPLES, prefix,
   );
 
 /** Conversation key: group/room for shared chats, otherwise the user. */
@@ -57,7 +57,7 @@ function extractQuestion(event) {
     return text.trim();
   }
 
-  const prefixed = text.match(/^\/wms\b\s*([\s\S]*)$/i);
+  const prefixed = text.trim().match(/^\/wms\b\s*([\s\S]*)$/i);
   return prefixed ? prefixed[1].trim() : null;
 }
 
@@ -108,25 +108,26 @@ async function handleTextMessage(event) {
 
   if (!isAuthorized(source)) {
     audit('line_unauthorized', { userId: source.userId ?? null, chatId, sourceType: source.type });
-    const ids = [source.userId && `User ID: ${source.userId}`, source.type !== 'user' && `Chat ID: ${chatId}`]
+    const ids = [source.userId && `รหัสผู้ใช้: ${source.userId}`, source.type !== 'user' && `รหัสแชต: ${chatId}`]
       .filter(Boolean)
       .join('\n');
     return deliver(event, [
-      textMessage(`You are not authorized to use the WMS assistant here. Ask an administrator to grant access.\n\n${ids}`),
+      textMessage(`คุณยังไม่มีสิทธิ์ใช้ผู้ช่วยคลังสินค้าในแชตนี้ กรุณาติดต่อผู้ดูแลระบบพร้อมแจ้งรหัสด้านล่าง\n\n${ids}`),
     ]);
   }
 
   // Built-in commands (no LLM cost)
-  const command = question.toLowerCase();
-  if (command === '' || command === 'help' || command === '/help') return deliver(event, [welcomeMessage()]);
-  if (command === 'reset' || command === '/reset') {
+  const prefix = source.type === 'user' ? '' : '/wms ';
+  const command = question.toLowerCase().replace(/^\//, '');
+  if (question === '' || command === 'help' || command === 'ช่วยเหลือ') return deliver(event, [welcomeMessage(prefix)]);
+  if (command === 'reset' || command === 'ล้างประวัติ') {
     sessions.delete(chatId);
-    return deliver(event, [textMessage('Conversation context cleared. Ask me a new question.')]);
+    return deliver(event, [textMessage('ล้างประวัติการสนทนาในแชตนี้แล้ว พิมพ์คำถามใหม่ได้เลย')]);
   }
 
   if (!limiter.tryConsume(source.userId)) {
     audit('line_rate_limited', { userId: source.userId });
-    return deliver(event, [textMessage('Too many questions in a short time. Please wait a minute and try again.')]);
+    return deliver(event, [textMessage('ส่งคำถามถี่เกินไป กรุณารอสักครู่แล้วลองอีกครั้ง')]);
   }
 
   // Fire-and-forget: the indicator clears automatically when the answer arrives.
@@ -151,11 +152,11 @@ async function handleTextMessage(event) {
     );
 
     audit('line_answered', { requestId, userId: source.userId, chatId, type: envelope.type });
-    messages = toLineMessages(envelope, { showSql: config.line.showSql });
+    messages = toLineMessages(envelope, { showSql: config.line.showSql, prefix });
   } catch (err) {
     err.requestId ??= requestId;
     const e = toClientError(err);
-    messages = [textMessage(`${e.message}\n\n(ref: ${e.requestId.slice(0, 8)})`)];
+    messages = [textMessage(`${e.message}\n\nรหัสอ้างอิง: ${e.requestId.slice(0, 8)}`)];
   }
 
   await deliver(event, messages);
@@ -176,12 +177,12 @@ async function handleEvent(event) {
       return deliver(event, [welcomeMessage()]);
     case 'join':
       return deliver(event, [
-        textMessage('Hi team! @mention me or start a message with /wms, e.g. "/wms where is SKU-1007?"'),
+        textMessage('เมื่อต้องการถามข้อมูลคลังสินค้า ให้ @เรียกผู้ช่วย หรือขึ้นต้นด้วย /wms เช่น “/wms SKU-1007 เก็บอยู่ที่ไหน”'),
       ]);
     case 'message':
       if (event.message?.type === 'text') return handleTextMessage(event);
       if (event.source?.type === 'user') {
-        return deliver(event, [textMessage('I can only read text questions. Try: "How many units of SKU-1002 are left?"')]);
+        return deliver(event, [textMessage('กรุณาส่งคำถามเป็นข้อความ เช่น “SKU-1002 เหลือเท่าไหร่”')]);
       }
       return undefined; // ignore stickers/images in groups
     default:

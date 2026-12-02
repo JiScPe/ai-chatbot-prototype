@@ -1,0 +1,116 @@
+{
+  "concepts": [
+    {
+      "id": "product",
+      "preferred": {"th": "สินค้า", "en": "product"},
+      "aliases": {"th": ["รายการสินค้า", "ตัวสินค้า"], "en": ["item", "catalog product"]},
+      "relations": [{"type": "identified_by", "target": "sku"}, {"type": "classified_by", "target": "category"}]
+    },
+    {
+      "id": "sku",
+      "preferred": {"th": "รหัสสินค้า", "en": "SKU"},
+      "aliases": {"th": ["เอสเคยู", "รหัส SKU"], "en": ["stock keeping unit", "item code"]},
+      "relations": [{"type": "identifies", "target": "product"}]
+    },
+    {
+      "id": "category",
+      "preferred": {"th": "หมวดสินค้า", "en": "product category"},
+      "aliases": {"th": ["หมวดหมู่", "ประเภทสินค้า", "กลุ่มสินค้า"], "en": ["category", "product group"]},
+      "relations": [{"type": "classifies", "target": "product"}]
+    },
+    {
+      "id": "category_packaging",
+      "preferred": {"th": "บรรจุภัณฑ์", "en": "Packaging"},
+      "aliases": {"th": ["วัสดุบรรจุภัณฑ์", "วัสดุหีบห่อ", "ของแพ็ก"], "en": ["packing materials", "packing supplies"]},
+      "relations": [{"type": "subtype_of", "target": "category"}],
+      "categoryValue": "Packaging"
+    },
+    {
+      "id": "category_electronics",
+      "preferred": {"th": "อุปกรณ์อิเล็กทรอนิกส์", "en": "Electronics"},
+      "aliases": {"th": ["อิเล็กทรอนิกส์", "เครื่องอิเล็กทรอนิกส์"], "en": ["electronic equipment", "electronic devices"]},
+      "relations": [{"type": "subtype_of", "target": "category"}],
+      "categoryValue": "Electronics"
+    },
+    {
+      "id": "category_safety",
+      "preferred": {"th": "อุปกรณ์ความปลอดภัย", "en": "Safety"},
+      "aliases": {"th": ["อุปกรณ์เซฟตี้", "อุปกรณ์นิรภัย", "อุปกรณ์ป้องกัน"], "en": ["safety equipment", "protective equipment"]},
+      "relations": [{"type": "subtype_of", "target": "category"}],
+      "categoryValue": "Safety"
+    },
+    {
+      "id": "category_spare_parts",
+      "preferred": {"th": "อะไหล่", "en": "Spare Parts"},
+      "aliases": {"th": ["ชิ้นส่วนอะไหล่", "ชิ้นส่วนทดแทน"], "en": ["replacement parts", "spares"]},
+      "relations": [{"type": "subtype_of", "target": "category"}],
+      "categoryValue": "Spare Parts"
+    },
+    {
+      "id": "stock_on_hand",
+      "preferred": {"th": "ยอดคงเหลือ", "en": "stock on hand"},
+      "aliases": {"th": ["สต๊อก", "สต็อก", "จำนวนคงเหลือ", "เหลือกี่ชิ้น", "ยอดคงคลัง"], "en": ["inventory on hand", "stock", "units left"]},
+      "relations": [{"type": "aggregates", "target": "quantity"}, {"type": "for", "target": "product"}]
+    },
+    {
+      "id": "quantity",
+      "preferred": {"th": "จำนวนสินค้า", "en": "quantity"},
+      "aliases": {"th": ["จำนวน", "ปริมาณ"], "en": ["units", "quantity at a location"]},
+      "relations": [{"type": "measured_in", "target": "unit"}, {"type": "at", "target": "location"}]
+    },
+    {
+      "id": "unit",
+      "preferred": {"th": "หน่วยนับ", "en": "unit of measure"},
+      "aliases": {"th": ["หน่วยสินค้า", "หน่วยวัด"], "en": ["UOM", "unit"]},
+      "relations": [{"type": "describes", "target": "quantity"}]
+    },
+    {
+      "id": "reorder_level",
+      "preferred": {"th": "จุดสั่งซื้อ", "en": "reorder point"},
+      "aliases": {"th": ["จุดสั่งซื้อซ้ำ", "ระดับสั่งซื้อ", "เกณฑ์สั่งซื้อ", "จุดสั่งเพิ่ม"], "en": ["reorder level", "reorder threshold"]},
+      "relations": [{"type": "compared_with", "target": "stock_on_hand"}]
+    },
+    {
+      "id": "low_stock",
+      "preferred": {"th": "สินค้าต่ำกว่าจุดสั่งซื้อ", "en": "below reorder point"},
+      "aliases": {"th": ["สต็อกต่ำ", "ของใกล้หมด", "ต้องสั่งเพิ่ม", "ต่ำกว่าเกณฑ์"], "en": ["low stock", "needs reorder", "below reorder threshold"]},
+      "relations": [{"type": "compares", "target": "stock_on_hand"}, {"type": "against", "target": "reorder_level"}]
+    },
+    {
+      "id": "stockout",
+      "preferred": {"th": "สินค้าหมดสต็อก", "en": "stockout"},
+      "aliases": {"th": ["สินค้าหมด", "ของหมด", "สต๊อกหมด", "สต็อกเป็นศูนย์"], "en": ["out of stock", "zero stock"]},
+      "relations": [{"type": "zero_balance_of", "target": "stock_on_hand"}]
+    },
+    {
+      "id": "zone",
+      "preferred": {"th": "โซน", "en": "warehouse zone"},
+      "aliases": {"th": ["เขตจัดเก็บ", "โซนคลัง"], "en": ["zone", "storage zone"]},
+      "relations": [{"type": "contains", "target": "aisle"}]
+    },
+    {
+      "id": "aisle",
+      "preferred": {"th": "ทางเดิน", "en": "aisle"},
+      "aliases": {"th": ["ช่องทางเดิน", "แถวชั้นวาง"], "en": ["storage aisle", "aisle number"]},
+      "relations": [{"type": "part_of", "target": "zone"}, {"type": "contains", "target": "shelf"}]
+    },
+    {
+      "id": "shelf",
+      "preferred": {"th": "ชั้นวาง", "en": "shelf"},
+      "aliases": {"th": ["ชั้นเก็บสินค้า", "ชั้นวางสินค้า"], "en": ["storage shelf", "shelf number"]},
+      "relations": [{"type": "part_of", "target": "aisle"}]
+    },
+    {
+      "id": "location",
+      "preferred": {"th": "ตำแหน่งจัดเก็บ", "en": "bin location"},
+      "aliases": {"th": ["ช่องเก็บ", "ช่องจัดเก็บ", "ที่เก็บ", "พิกัดจัดเก็บ", "โลเคชัน"], "en": ["location", "bin", "storage location", "bin address"]},
+      "relations": [{"type": "in_zone", "target": "zone"}, {"type": "in_aisle", "target": "aisle"}, {"type": "on_shelf", "target": "shelf"}]
+    },
+    {
+      "id": "last_updated",
+      "preferred": {"th": "เวลาปรับปรุงล่าสุด", "en": "last updated"},
+      "aliases": {"th": ["อัปเดตล่าสุด", "ปรับยอดล่าสุด"], "en": ["last update", "last stock update"]},
+      "relations": [{"type": "timestamp_of", "target": "quantity"}]
+    }
+  ]
+}

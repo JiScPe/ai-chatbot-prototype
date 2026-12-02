@@ -52,6 +52,8 @@ function formatHistory(history) {
   return `Recent conversation (use only to resolve follow-ups such as "what about Zone C?"):\n${lines.join('\n')}\n\n`;
 }
 
+const hasThaiText = (value) => typeof value === 'string' && /[ก-ฮ]/u.test(value);
+
 /**
  * Stage 1: natural language -> { type: 'sql' | 'clarification' | 'out_of_scope', ... }
  * `repair` = { sql, error } feeds a failed attempt back for self-correction.
@@ -87,13 +89,13 @@ export async function generateSql({ systemPrompt, question, history = [], repair
     case 'clarification':
       return {
         type: 'clarification',
-        message: String(out.question ?? 'Could you be more specific about the product, SKU, zone or category?'),
-        options: Array.isArray(out.options) ? out.options.slice(0, 4).map(String) : [],
+        message: hasThaiText(out.question) ? out.question : 'ต้องการสอบถามสินค้ารายการไหน? กรุณาระบุรหัส SKU ชื่อสินค้าในแค็ตตาล็อก โซน หรือหมวดสินค้า',
+        options: Array.isArray(out.options) ? out.options.filter(hasThaiText).slice(0, 4) : [],
       };
     case 'out_of_scope':
       return {
         type: 'out_of_scope',
-        message: String(out.message ?? 'I can only answer read-only questions about warehouse inventory.'),
+        message: hasThaiText(out.message) ? out.message : 'ผู้ช่วยนี้ใช้ค้นข้อมูลสินค้าคงคลังได้อย่างเดียว ลองถามยอดคงเหลือ ตำแหน่งจัดเก็บ หรือจุดสั่งซื้อ',
       };
     default:
       throw new LlmError(`LLM returned an unknown response type: ${String(out.type)}`);
@@ -126,6 +128,6 @@ export async function synthesizeAnswer({ question, sql, result, hints = [] }) {
     ],
   });
 
-  if (!text) throw new LlmError('LLM returned an empty answer.');
+  if (!hasThaiText(text)) throw new LlmError('LLM answer contains no Thai text.');
   return text;
 }

@@ -1,9 +1,8 @@
-// test/line.test.js  (run: node --test)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import { verifySignature } from '../src/line/signature.js';
-import { quickReply, resultTableFlex, toLineMessages } from '../src/line/lineMessages.js';
+import { verifySignature } from './signature.js';
+import { quickReply, resultTableFlex, toLineMessages } from './lineMessage.js';
 
 const SECRET = 'test-channel-secret';
 const sign = (buf) => crypto.createHmac('sha256', SECRET).update(buf).digest('base64');
